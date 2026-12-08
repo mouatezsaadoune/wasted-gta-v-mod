@@ -1,12 +1,16 @@
-{
-  "required": true,
-  "package": "com.msc.wastedgtav.client.mixin",
-  "compatibilityLevel": "JAVA_25",
-  "client": [
-    "ExampleClientMixin",
-    "GameRendererAccessor"
-  ],
-  "injectors": {
-    "defaultRequire": 1
-  }
+package com.msc.wastedgtav.client.mixin;
+
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.resources.Identifier;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.gen.Invoker;
+
+@Mixin(GameRenderer.class)
+public interface GameRendererAccessor {
+
+    @Invoker("setPostEffect")
+    void invokeSetPostEffect(Identifier id);
+
+    @Invoker("clearPostEffect")
+    void invokeClearPostEffect();
 }
