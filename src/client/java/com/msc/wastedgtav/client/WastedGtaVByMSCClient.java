@@ -1,6 +1,5 @@
 package com.msc.wastedgtav.client;
 
-import com.msc.wastedgtav.client.mixin.GameRendererAccessor;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -11,10 +10,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
+
+import java.lang.reflect.Method;
 
 public class WastedGtaVByMSCClient implements ClientModInitializer {
 
@@ -32,7 +34,7 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        // 1. مراقبة الموت، تفعيل فلتر الأبيض والأسود الحقيقي، الكاميرا، الصوت، والحركة البطيئة
+        // 1. مراقبة الموت، تفعيل فلتر الأبيض والأسود، الكاميرا، الصوت، والحركة البطيئة
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.level == null) {
                 resetWastedState(client);
@@ -54,11 +56,8 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
                     client.getSingleplayerServer().tickRateManager().setTickRate(5.0F);
                 }
 
-                // تفعيل فلتر الأبيض والأسود الحقيقي للعبة (Desaturate Shader)
-                try {
-                    ((GameRendererAccessor) client.gameRenderer).invokeSetPostEffect(DESATURATE_SHADER);
-                    shaderApplied = true;
-                } catch (Exception ignored) {}
+                // تفعيل فلتر الأبيض والأسود تلقائياً (Desaturate Shader)
+                applyDesaturateShader(client, true);
 
             } else if (!isDead && isWastedActive) {
                 resetWastedState(client);
@@ -112,23 +111,46 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
         );
     }
 
+    private void applyDesaturateShader(Minecraft client, boolean enable) {
+        try {
+            if (enable) {
+                for (Method m : GameRenderer.class.getDeclaredMethods()) {
+                    if (m.getParameterCount() == 1 && m.getParameterTypes()[0] == Identifier.class) {
+                        m.setAccessible(true);
+                        m.invoke(client.gameRenderer, DESATURATE_SHADER);
+                        shaderApplied = true;
+                        break;
+                    }
+                }
+            } else if (shaderApplied) {
+                for (Method m : GameRenderer.class.getDeclaredMethods()) {
+                    if (m.getParameterCount() == 0 && (m.getName().contains("clear") || m.getName().contains("shutdown") || m.getName().contains("Effect"))) {
+                        m.setAccessible(true);
+                        m.invoke(client.gameRenderer);
+                    }
+                }
+                shaderApplied = false;
+            }
+        } catch (Exception ignored) {}
+    }
+
     private void renderWastedOverlay(Minecraft client, GuiGraphicsExtractor graphics, long elapsed) {
         int width = graphics.guiWidth();
         int height = graphics.guiHeight();
 
+        // تظليل سينمائي عالي التباين
+        graphics.fill(0, 0, width, height, 0x55101010);
+
         // عند ضربة الصوت (تين!) عند الثانية 2.2، تظهر لافتة WASTED وتبقى حتى الريسباون
         if (elapsed >= 2200L) {
-            // وميض أبيض خاطف لحظة ضربة الصوت مثل GTA V
             if (elapsed <= 2320L) {
-                graphics.fill(0, 0, width, height, 0x77FFFFFF);
+                graphics.fill(0, 0, width, height, 0x88FFFFFF);
             }
 
-            // الشريط الأسود الأفقي في منتصف الشاشة
             int barHeight = 62;
             int barTop = (height / 2) - (barHeight / 2);
             graphics.fill(0, barTop, width, barTop + barHeight, 0xDD000000);
 
-            // كلمة WASTED باللون الأحمر الساطع مع حدود سوداء سميكة
             graphics.pose().pushMatrix();
             float scale = 4.5F;
             graphics.pose().scale(scale, scale);
@@ -158,12 +180,7 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
             if (client.getSingleplayerServer() != null) {
                 client.getSingleplayerServer().tickRateManager().setTickRate(20.0F);
             }
-            if (shaderApplied) {
-                try {
-                    ((GameRendererAccessor) client.gameRenderer).invokeClearPostEffect();
-                } catch (Exception ignored) {}
-                shaderApplied = false;
-            }
+            applyDesaturateShader(client, false);
         }
     }
 }
