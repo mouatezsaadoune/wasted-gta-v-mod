@@ -1,0 +1,38 @@
+{
+	"schemaVersion": 1,
+	"id": "wasted-gta-v-by-msc",
+	"version": "${version}",
+	"name": "wasted gta v by MSC",
+	"description": "This is an example description! Tell everyone what your mod is about!",
+	"authors": [
+		"Me!"
+	],
+	"contact": {
+		"homepage": "https://fabricmc.net/",
+		"sources": "https://github.com/FabricMC/fabric-example-mod"
+	},
+	"license": "CC0-1.0",
+	"icon": "assets/wasted-gta-v-by-msc/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.msc.wastedgtav.WastedGtaVByMSC"
+		],
+		"client": [
+			"com.msc.wastedgtav.client.WastedGtaVByMSCClient"
+		]
+	},
+	"mixins": [
+		"wasted-gta-v-by-msc.mixins.json",
+		{
+			"config": "wasted-gta-v-by-msc.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
