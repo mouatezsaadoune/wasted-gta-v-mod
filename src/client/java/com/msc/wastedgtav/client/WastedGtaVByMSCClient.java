@@ -8,6 +8,7 @@ import net.minecraft.client.CameraType;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
@@ -18,16 +19,14 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
 
     private static final Identifier WASTED_SOUND_ID = Identifier.fromNamespaceAndPath("wasted-gta-v-by-msc", "wasted_sound");
     private static final SoundEvent WASTED_SOUND = SoundEvent.createVariableRangeEvent(WASTED_SOUND_ID);
-    private static final Identifier DESATURATE_SHADER = Identifier.withDefaultNamespace("desaturate");
 
     public static boolean isWastedActive = false;
     public static long deathStartTimeMs = 0L;
     private CameraType previousCamera = CameraType.FIRST_PERSON;
-    private boolean shaderApplied = false;
 
     @Override
     public void onInitializeClient() {
-        // 1. مراقبة الموت، تفعيل الأبيض والأسود، الكاميرا، والحركة البطيئة
+        // 1. مراقبة الموت، تفعيل منظور الشخص الثالث، الصوت، والحركة البطيئة
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.level == null) {
                 resetWastedState(client);
@@ -52,12 +51,6 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
                     client.getSingleplayerServer().tickRateManager().setTickRate(5.0F);
                 }
 
-                // تفعيل فلتر الأبيض والأسود الحقيقي للعبة
-                try {
-                    client.gameRenderer.setPostEffect(DESATURATE_SHADER);
-                    shaderApplied = true;
-                } catch (Exception ignored) {}
-
             } else if (!isDead && isWastedActive) {
                 resetWastedState(client);
             }
@@ -68,30 +61,22 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
             }
         });
 
-        // 2. إخفاء شاشة You Died الحمراء الافتراضية أثناء عرض Wasted
-        ScreenEvents.BEFORE_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
+        // 2. إخفاء أزرار شاشة You Died مؤقتاً لمدة 3.5 ثانية لكي ترى سقوط الشخصية بوضوح
+        ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (screen instanceof DeathScreen && isWastedActive) {
-                // إخفاء الأزرار مؤقتاً في أول 3.5 ثانية لكي ترى سقوط الشخصية بوضوح
-                ScreenEvents.afterRender(screen).register((s, graphics, mouseX, mouseY, delta) -> {
+                ScreenEvents.afterExtract(screen).register((s, graphics, mouseX, mouseY, delta) -> {
                     long elapsed = System.currentTimeMillis() - deathStartTimeMs;
-                    if (elapsed < 3500L) {
-                        s.children().forEach(child -> {
-                            if (child instanceof net.minecraft.client.gui.components.AbstractWidget widget) {
-                                widget.visible = false;
-                            }
-                        });
-                    } else {
-                        s.children().forEach(child -> {
-                            if (child instanceof net.minecraft.client.gui.components.AbstractWidget widget) {
-                                widget.visible = true;
-                            }
-                        });
-                    }
+                    boolean showButtons = elapsed >= 3500L;
+                    s.children().forEach(child -> {
+                        if (child instanceof AbstractWidget widget) {
+                            widget.visible = showButtons;
+                        }
+                    });
                 });
             }
         });
 
-        // 3. رسم تأثير Wasted متزامناً مع ضربة الصوت (تين!) عند الثانية 2.2
+        // 3. رسم تأثير الأبيض والأسود ولافتة Wasted متزامنة مع ضربة الصوت (تين!) عند الثانية 2.2
         HudElementRegistry.addLast(
             Identifier.fromNamespaceAndPath("wasted-gta-v-by-msc", "wasted_overlay"),
             (GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) -> {
@@ -102,14 +87,14 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
                 int width = graphics.guiWidth();
                 int height = graphics.guiHeight();
 
-                // تظليل سينمائي خفيف في البداية
-                graphics.fill(0, 0, width, height, 0x33000000);
+                // تظليل سينمائي بالأبيض والأسود فوق الشاشة
+                graphics.fill(0, 0, width, height, 0x77121212);
 
                 // انتظار 2200 ملي ثانية (2.2 ثانية) حتى تأتي ضربة الصوت (تين!)
                 if (elapsed >= 2200L) {
-                    // وميض أبيض خاطف جداً (120 ملي ثانية) لحظة ضربة الصوت مثل GTA V
+                    // وميض أبيض خاطف لحظة ضربة الصوت مثل GTA V
                     if (elapsed <= 2320L) {
-                        graphics.fill(0, 0, width, height, 0x55FFFFFF);
+                        graphics.fill(0, 0, width, height, 0x66FFFFFF);
                     }
 
                     // الشريط الأسود الأفقي في منتصف الشاشة
@@ -127,14 +112,12 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
                     int x = (int) ((width / (2.0F * scale)) - (textWidth / 2.0F));
                     int y = (int) ((height / (2.0F * scale)) - (client.font.lineHeight / 2.0F));
 
-                    // رسم إطار أسود سميك حول الحروف (Outline) لتطابق شعار GTA V
                     int black = 0xFF000000;
                     graphics.text(client.font, text, x - 1, y, black, false);
                     graphics.text(client.font, text, x + 1, y, black, false);
                     graphics.text(client.font, text, x, y - 1, black, false);
                     graphics.text(client.font, text, x, y + 1, black, false);
 
-                    // النص الأحمر الأصلي لـ GTA V في المنتصف
                     graphics.text(client.font, text, x, y, 0xFFE63935, false);
                     graphics.pose().popMatrix();
                 }
@@ -150,12 +133,7 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
             if (client.getSingleplayerServer() != null) {
                 client.getSingleplayerServer().tickRateManager().setTickRate(20.0F);
             }
-            if (shaderApplied) {
-                try {
-                    client.gameRenderer.clearPostEffect();
-                } catch (Exception ignored) {}
-                shaderApplied = false;
-            }
         }
     }
 }
+
