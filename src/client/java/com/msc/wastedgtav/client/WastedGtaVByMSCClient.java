@@ -25,6 +25,7 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
     public static final long INTRO_DURATION_MS = 4500L;
 
     public static boolean isWastedActive = false;
+    public static boolean isDeathScreenOpen = false;
     public static long deathStartTimeMs = 0L;
     private CameraType previousCamera = CameraType.FIRST_PERSON;
     private boolean shaderApplied = false;
@@ -42,6 +43,7 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
 
             if (isDead && !isWastedActive) {
                 isWastedActive = true;
+                isDeathScreenOpen = false;
                 deathStartTimeMs = System.currentTimeMillis();
                 previousCamera = client.options.getCameraType();
 
@@ -70,6 +72,7 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
         // 2. إنزال أزرار الريسباون للأسفل وإبقاؤها مخفية حتى ينتهي الإنترو، مع بقاء WASTED في المنتصف
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (screen instanceof DeathScreen && isWastedActive) {
+                isDeathScreenOpen = true;
                 int buttonIndex = 0;
                 for (var child : screen.children()) {
                     if (child instanceof AbstractWidget widget) {
@@ -101,8 +104,7 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
             Identifier.fromNamespaceAndPath("wasted-gta-v-by-msc", "wasted_overlay"),
             (GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) -> {
                 Minecraft client = Minecraft.getInstance();
-                if (client.player == null || !isWastedActive) return;
-                if (client.screen instanceof DeathScreen) return;
+                if (client.player == null || !isWastedActive || isDeathScreenOpen) return;
 
                 long elapsed = System.currentTimeMillis() - deathStartTimeMs;
                 renderWastedOverlay(client, graphics, elapsed);
@@ -126,7 +128,7 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
             int barTop = (height / 2) - (barHeight / 2);
             graphics.fill(0, barTop, width, barTop + barHeight, 0xDD000000);
 
-            // كلمة WASTED باللون الأحمر الساطع مع حدود سوداء سميكة (تبقى ملونة حتى مع شادر الأبيض والأسود!)
+            // كلمة WASTED باللون الأحمر الساطع مع حدود سوداء سميكة
             graphics.pose().pushMatrix();
             float scale = 4.5F;
             graphics.pose().scale(scale, scale);
@@ -150,6 +152,7 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
     private void resetWastedState(Minecraft client) {
         if (isWastedActive) {
             isWastedActive = false;
+            isDeathScreenOpen = false;
             deathStartTimeMs = 0L;
             client.options.setCameraType(previousCamera);
             if (client.getSingleplayerServer() != null) {
