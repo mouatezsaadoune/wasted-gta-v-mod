@@ -34,7 +34,7 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        // 1. مراقبة الموت، تفعيل فلتر الأبيض والأسود، الكاميرا، الصوت، والحركة البطيئة
+        // 1. مراقبة الموت والريسباون، وإعادة السرعة الطبيعية (TickRate = 20) فوراً عند الحياة
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.level == null) {
                 resetWastedState(client);
@@ -52,47 +52,48 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
                 client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
                 client.getSoundManager().play(SimpleSoundInstance.forUI(WASTED_SOUND, 1.0F));
 
-                if (client.getSingleplayerServer() != null) {
-                    client.getSingleplayerServer().tickRateManager().setTickRate(5.0F);
-                }
-
-                // تفعيل فلتر الأبيض والأسود تلقائياً (Desaturate Shader)
+                setGameTickRate(client, 5.0F);
                 applyDesaturateShader(client, true);
 
             } else if (!isDead && isWastedActive) {
+                // إعادة السرعة والكاميرا والشادر فور عودة اللاعب للحياة
                 resetWastedState(client);
             }
 
             if (isWastedActive) {
                 client.player.setYRot(client.player.getYRot() + 0.5F);
+            } else {
+                // ضمان إضافي: طالما اللاعب حي، تأكد أن السرعة طبيعية 20.0
+                if (client.getSingleplayerServer() != null && client.getSingleplayerServer().tickRateManager().tickrate() != 20.0F) {
+                    setGameTickRate(client, 20.0F);
+                }
             }
         });
 
-        // 2. إنزال أزرار الريسباون للأسفل وإبقاؤها مخفية حتى ينتهي الإنترو، مع بقاء WASTED في المنتصف
+        // 2. تثبيت الأزرار في أسفل الشاشة بعيداً عن كلمة WASTED وإعادة السرعة عند إغلاق الشاشة
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (screen instanceof DeathScreen && isWastedActive) {
                 isDeathScreenOpen = true;
-                int buttonIndex = 0;
-                for (var child : screen.children()) {
-                    if (child instanceof AbstractWidget widget) {
-                        widget.setY(scaledHeight - 12 + (buttonIndex * 24));
-                        widget.visible = false;
-                        widget.active = false;
-                        buttonIndex++;
-                    }
-                }
+
+                // إعادة السرعة الطبيعية فور إغلاق شاشة الموت (عند الضغط على Respawn)
+                ScreenEvents.remove(screen).register(s -> resetWastedState(client));
 
                 ScreenEvents.afterExtract(screen).register((s, graphics, mouseX, mouseY, delta) -> {
                     long elapsed = System.currentTimeMillis() - deathStartTimeMs;
                     boolean introFinished = elapsed >= INTRO_DURATION_MS;
 
-                    s.children().forEach(child -> {
+                    // تثبيت الأزرار في أسفل الشاشة (مع تعويض الـ -48 بكسل الموجودة في Mixin)
+                    int buttonIndex = 0;
+                    for (var child : s.children()) {
                         if (child instanceof AbstractWidget widget) {
+                            widget.setY(scaledHeight - 8 + (buttonIndex * 24));
                             widget.visible = introFinished;
                             widget.active = introFinished;
+                            buttonIndex++;
                         }
-                    });
+                    }
 
+                    // رسم شريط وكلمة WASTED في المنتصف
                     renderWastedOverlay(client, graphics, elapsed);
                 });
             }
@@ -109,6 +110,14 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
                 renderWastedOverlay(client, graphics, elapsed);
             }
         );
+    }
+
+    private void setGameTickRate(Minecraft client, float rate) {
+        if (client.getSingleplayerServer() != null) {
+            client.getSingleplayerServer().execute(() -> {
+                client.getSingleplayerServer().tickRateManager().setTickRate(rate);
+            });
+        }
     }
 
     private void applyDesaturateShader(Minecraft client, boolean enable) {
@@ -138,10 +147,10 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
         int width = graphics.guiWidth();
         int height = graphics.guiHeight();
 
-        // تظليل سينمائي عالي التباين
+        // تظليل سينمائي
         graphics.fill(0, 0, width, height, 0x55101010);
 
-        // عند ضربة الصوت (تين!) عند الثانية 2.2، تظهر لافتة WASTED وتبقى حتى الريسباون
+        // ظهور لافتة WASTED متزامنة مع ضربة الصوت (تين!) عند الثانية 2.2
         if (elapsed >= 2200L) {
             if (elapsed <= 2320L) {
                 graphics.fill(0, 0, width, height, 0x88FFFFFF);
@@ -177,9 +186,7 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
             isDeathScreenOpen = false;
             deathStartTimeMs = 0L;
             client.options.setCameraType(previousCamera);
-            if (client.getSingleplayerServer() != null) {
-                client.getSingleplayerServer().tickRateManager().setTickRate(20.0F);
-            }
+            setGameTickRate(client, 20.0F);
             applyDesaturateShader(client, false);
         }
     }
