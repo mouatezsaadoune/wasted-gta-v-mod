@@ -34,7 +34,7 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        // 1. مراقبة الموت والريسباون، وإعادة السرعة الطبيعية (TickRate = 20) فوراً عند الحياة
+        // 1. مراقبة الموت والريسباون، وإعادة السرعة الطبيعية فوراً
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.level == null) {
                 resetWastedState(client);
@@ -56,44 +56,43 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
                 applyDesaturateShader(client, true);
 
             } else if (!isDead && isWastedActive) {
-                // إعادة السرعة والكاميرا والشادر فور عودة اللاعب للحياة
                 resetWastedState(client);
             }
 
             if (isWastedActive) {
                 client.player.setYRot(client.player.getYRot() + 0.5F);
             } else {
-                // ضمان إضافي: طالما اللاعب حي، تأكد أن السرعة طبيعية 20.0
                 if (client.getSingleplayerServer() != null && client.getSingleplayerServer().tickRateManager().tickrate() != 20.0F) {
                     setGameTickRate(client, 20.0F);
                 }
             }
         });
 
-        // 2. تثبيت الأزرار في أسفل الشاشة بعيداً عن كلمة WASTED وإعادة السرعة عند إغلاق الشاشة
+        // 2. وضع أزرار الريسباون تحت شريط WASTED بنسبة مئوية تناسب كل أحجام الشاشات (عادية أو Fullscreen)
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (screen instanceof DeathScreen && isWastedActive) {
                 isDeathScreenOpen = true;
-
-                // إعادة السرعة الطبيعية فور إغلاق شاشة الموت (عند الضغط على Respawn)
                 ScreenEvents.remove(screen).register(s -> resetWastedState(client));
 
                 ScreenEvents.afterExtract(screen).register((s, graphics, mouseX, mouseY, delta) -> {
                     long elapsed = System.currentTimeMillis() - deathStartTimeMs;
                     boolean introFinished = elapsed >= INTRO_DURATION_MS;
 
-                    // تثبيت الأزرار في أسفل الشاشة (مع تعويض الـ -48 بكسل الموجودة في Mixin)
+                    int currentHeight = graphics.guiHeight();
+                    // حساب مكان الأزرار أسفل الشريط الأسود بنسبة مئوية + تعويض الإزاحة العلوية
+                    int shiftUp = (int) (currentHeight * 0.15F);
+                    int baseButtonsY = (int) (currentHeight * 0.68F) + shiftUp;
+
                     int buttonIndex = 0;
                     for (var child : s.children()) {
                         if (child instanceof AbstractWidget widget) {
-                            widget.setY(scaledHeight - 8 + (buttonIndex * 24));
+                            widget.setY(baseButtonsY + (buttonIndex * 24));
                             widget.visible = introFinished;
                             widget.active = introFinished;
                             buttonIndex++;
                         }
                     }
 
-                    // رسم شريط وكلمة WASTED في المنتصف
                     renderWastedOverlay(client, graphics, elapsed);
                 });
             }
@@ -147,10 +146,8 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
         int width = graphics.guiWidth();
         int height = graphics.guiHeight();
 
-        // تظليل سينمائي
         graphics.fill(0, 0, width, height, 0x55101010);
 
-        // ظهور لافتة WASTED متزامنة مع ضربة الصوت (تين!) عند الثانية 2.2
         if (elapsed >= 2200L) {
             if (elapsed <= 2320L) {
                 graphics.fill(0, 0, width, height, 0x88FFFFFF);
