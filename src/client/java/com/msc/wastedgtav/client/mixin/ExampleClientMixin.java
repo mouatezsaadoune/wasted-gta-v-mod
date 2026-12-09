@@ -2,6 +2,7 @@ package com.msc.wastedgtav.client.mixin;
 
 import com.msc.wastedgtav.client.WastedGtaVByMSCClient;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.screens.DeathScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -19,7 +20,7 @@ public class ExampleClientMixin {
     }
 
     @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)
-    private void customizeDeathScreenLayout(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void renderOnlyButtonsWithoutOffset(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (WastedGtaVByMSCClient.isWastedActive) {
             long elapsed = System.currentTimeMillis() - WastedGtaVByMSCClient.deathStartTimeMs;
 
@@ -28,20 +29,13 @@ public class ExampleClientMixin {
                 return;
             }
 
-            // رفع نصوص You Died بنسبة 15% من ارتفاع الشاشة لكي لا تلمس لافتة Wasted في أي حجم شاشة
-            float shiftUp = graphics.guiHeight() * 0.15F;
-            graphics.pose().pushMatrix();
-            graphics.pose().translate(0.0F, -shiftUp);
-        }
-    }
-
-    @Inject(method = "extractRenderState", at = @At("RETURN"))
-    private void restoreDeathScreenMatrix(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        if (WastedGtaVByMSCClient.isWastedActive) {
-            long elapsed = System.currentTimeMillis() - WastedGtaVByMSCClient.deathStartTimeMs;
-            if (elapsed >= WastedGtaVByMSCClient.INTRO_DURATION_MS) {
-                graphics.pose().popMatrix();
+            DeathScreen screen = (DeathScreen) (Object) this;
+            for (var child : screen.children()) {
+                if (child instanceof Renderable renderable) {
+                    renderable.extractRenderState(graphics, mouseX, mouseY, delta);
+                }
             }
+            ci.cancel();
         }
     }
 }
