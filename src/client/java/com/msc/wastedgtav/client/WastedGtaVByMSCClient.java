@@ -34,7 +34,6 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        // 1. مراقبة الموت والريسباون، وإعادة السرعة الطبيعية فوراً
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.level == null) {
                 resetWastedState(client);
@@ -68,7 +67,6 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
             }
         });
 
-        // 2. وضع أزرار الريسباون تحت شريط WASTED بنسبة مئوية تناسب كل أحجام الشاشات (عادية أو Fullscreen)
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (screen instanceof DeathScreen && isWastedActive) {
                 isDeathScreenOpen = true;
@@ -78,10 +76,9 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
                     long elapsed = System.currentTimeMillis() - deathStartTimeMs;
                     boolean introFinished = elapsed >= INTRO_DURATION_MS;
 
+                    int currentWidth = graphics.guiWidth();
                     int currentHeight = graphics.guiHeight();
-                    // حساب مكان الأزرار أسفل الشريط الأسود بنسبة مئوية + تعويض الإزاحة العلوية
-                    int shiftUp = (int) (currentHeight * 0.15F);
-                    int baseButtonsY = (int) (currentHeight * 0.68F) + shiftUp;
+                    int baseButtonsY = (int) (currentHeight * 0.68F);
 
                     int buttonIndex = 0;
                     for (var child : s.children()) {
@@ -93,12 +90,21 @@ public class WastedGtaVByMSCClient implements ClientModInitializer {
                         }
                     }
 
+                    if (introFinished) {
+                        graphics.pose().pushMatrix();
+                        graphics.pose().scale(2.0F, 2.0F);
+                        Component diedText = Component.literal("You Died!").withStyle(st -> st.withBold(true));
+                        int dx = (int) ((currentWidth / 4.0F) - (client.font.width(diedText) / 2.0F));
+                        int dy = (int) ((currentHeight * 0.14F) / 2.0F);
+                        graphics.text(client.font, diedText, dx, dy, 0xFFFFFFFF, true);
+                        graphics.pose().popMatrix();
+                    }
+
                     renderWastedOverlay(client, graphics, elapsed);
                 });
             }
         });
 
-        // 3. رسم التأثير في الـ HUD قبل ظهور شاشة DeathScreen
         HudElementRegistry.addLast(
             Identifier.fromNamespaceAndPath("wasted-gta-v-by-msc", "wasted_overlay"),
             (GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) -> {
